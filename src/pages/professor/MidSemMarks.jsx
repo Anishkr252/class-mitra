@@ -1,0 +1,190 @@
+import { useState, useEffect, useCallback } from 'react';
+import { Save, Send, EyeOff } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { api } from '../../services/api';
+import PageHeader from '../../components/PageHeader';
+import Button from '../../components/Button';
+import Badge from '../../components/Badge';
+import LoadingSpinner from '../../components/LoadingSpinner';
+
+export default function MidSemMarks() {
+  const [batches, setBatches] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [batchId, setBatchId] = useState('');
+  const [subjectId, setSubjectId] = useState('');
+  const [maxMarks, setMaxMarks] = useState(30);
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    Promise.all([api.getBatches(), api.getSubjects()])
+      .then(([bats, subs]) => {
+        setBatches(bats);
+        setSubjects(subs);
+        if (bats.length) setBatchId(bats[0]._id);
+        if (subs.length) setSubjectId(subs[0]._id);
+      })
+      .catch(() => setLoading(false));
+  }, []);
+
+  const loadMarks = useCallback(async () => {
+    if (!batchId || !subjectId) return;
+    setLoading(true);
+    try {
+      const data = await api.getMarks(batchId, subjectId);
+      setRows(data);
+      if (data.length && data[0].maxMarks) setMaxMarks(data[0].maxMarks);
+    } catch (err) {
+      toast.error(err.message || 'Failed to load marks');
+    } finally {
+      setLoading(false);
+    }
+  }, [batchId, subjectId]);
+
+  useEffect(() => {
+    loadMarks();
+  }, [loadMarks]);
+
+  const isPublished = rows.length > 0 && rows.every((r) => r.published);
+
+  const handleMarkChange = (studentId, val) => {
+    const num = Math.max(0, Math.min(Number(maxMarks) || 30, Number(val) || 0));
+    setRows((prev) => prev.map((r) => (r.studentId === studentId ? { ...r, marksObtained: num } : r)));
+  };
+
+  const handleSave = async (publishState = isPublished) => {
+    setSaving(true);
+    try {
+      await api.saveMarksBulk({
+        batchId,
+        subjectId,
+        maxMarks: Number(maxMarks) || 30,
+        published: publishState,
+        entries: rows.map((r) => ({ studentId: r.studentId, marksObtained: r.marksObtained })),
+      });
+      toast.success(publishState ? 'Marks saved & published to students' : 'Marks saved as draft');
+      loadMarks();
+    } catch (err) {
+      toast.error(err.message || 'Failed to save marks');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTogglePublish = async () => {
+    try {
+      const next = !isPublished;
+      await api.togglePublishMarks({ batchId, subjectId, published: next });
+      toast.success(next ? 'Marks published to students!' : 'Marks hidden from students');
+      loadMarks();
+    } catch (err) {
+      toast.error(err.message || 'Failed to update publish status');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        breadcrumb="Mid-Sem Marks Management"
+        title="Enter & Publish Mid-Sem Marks"
+        subtitle="Record student marks, configure maximum marks, and publish results to student portals."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              icon={isPublished ? EyeOff : Send}
+              onClick={handleTogglePublish}
+              disabled={!rows.length}
+            >
+              {isPublished ? 'Unpublish Marks' : 'Publish Marks'}
+            </Button>
+            <Button icon={Save} onClick={() => handleSave(isPublished)} disabled={saving || !rows.length}>
+              {saving ? 'Saving...' : 'Save Marks'}
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="card p-4 grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+        <div>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Batch</label>
+          <select value={batchId} onChange={(e) => setBatchId(e.target.value)} className="input-field">
+            {batches.map((b) => (
+              <option key={b._id} value={b._id}>{b.name}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Subject</label>
+          <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="input-field">
+            {subjects.map((s) => (
+              <option key={s._id} value={s._id}>{s.code} — {s.name}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Maximum Marks</label>
+          <input
+            type="number"
+            min="1"
+            max="100"
+            value={maxMarks}
+            onChange={(e) => setMaxMarks(e.target.value)}
+            className="input-field"
+          />
+        </div>
+      </div>
+
+      {loading ? (
+        <LoadingSpinner label="Loading marks sheet..." />
+      ) : (
+        <div className="card overflow-x-auto">
+          <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <span className="text-sm font-bold text-slate-900 dark:text-white">Students ({rows.length})</span>
+            <Badge tone={isPublished ? 'emerald' : 'amber'}>
+              {isPublished ? 'Published to Students' : 'Draft (Hidden from Students)'}
+            </Badge>
+          </div>
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40 text-[11px] font-bold uppercase text-slate-500">
+                <th className="px-5 py-3">Roll No</th>
+                <th className="px-5 py-3">Student Name</th>
+                <th className="px-5 py-3">Marks Obtained</th>
+                <th className="px-5 py-3">Percentage</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+              {rows.map((row) => {
+                const pct = Math.round((row.marksObtained / (Number(maxMarks) || 30)) * 100);
+                return (
+                  <tr key={row.studentId}>
+                    <td className="px-5 py-3 font-mono text-xs font-bold">{row.rollNo}</td>
+                    <td className="px-5 py-3 font-semibold text-slate-900 dark:text-white">{row.name}</td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min="0"
+                          max={maxMarks}
+                          value={row.marksObtained}
+                          onChange={(e) => handleMarkChange(row.studentId, e.target.value)}
+                          className="input-field w-24 py-1.5"
+                        />
+                        <span className="text-xs text-slate-400">/ {maxMarks}</span>
+                      </div>
+                    </td>
+                    <td className="px-5 py-3">
+                      <Badge tone={pct >= 75 ? 'emerald' : pct >= 50 ? 'indigo' : 'rose'}>{pct}%</Badge>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
