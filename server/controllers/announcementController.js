@@ -1,4 +1,5 @@
 import Announcement from '../models/Announcement.js';
+import { requireProfessorBatchAccess, requireRecordOwner } from '../utils/rbac.js';
 
 export async function getAnnouncements(req, res, next) {
   try {
@@ -17,6 +18,16 @@ export async function getAnnouncements(req, res, next) {
       .populate({ path: 'author', populate: { path: 'user', select: 'name' } })
       .sort({ pinned: -1, createdAt: -1 });
 
+    if (req.user.role === 'student' && req.student) {
+      const stu = req.student;
+      items = items.filter((a) => {
+        if (a.department && a.department !== stu.department) return false;
+        if (a.academicBatch && a.academicBatch !== stu.academicBatch) return false;
+        if (a.semester && Number(a.semester) !== Number(stu.semester)) return false;
+        return true;
+      });
+    }
+
     if (req.query.search) {
       const q = req.query.search.toLowerCase();
       items = items.filter(
@@ -32,16 +43,20 @@ export async function getAnnouncements(req, res, next) {
 
 export async function createAnnouncement(req, res, next) {
   try {
-    const { title, description, batch, subject, pinned } = req.body;
+    const { title, description, batch, subject, pinned, department, academicBatch, semester } = req.body;
     if (!title?.trim() || !description?.trim()) {
       return res.status(400).json({ error: 'Title and description are required.' });
     }
+    if (batch && !requireProfessorBatchAccess(res, req.professor, batch)) return;
 
     const doc = await Announcement.create({
       title: title.trim(),
       description: description.trim(),
       batch: batch || null,
       subject: subject || null,
+      department: department?.trim() || '',
+      academicBatch: academicBatch?.trim() || '',
+      ...(semester ? { semester: Number(semester) } : {}),
       author: req.professor._id,
       pinned: Boolean(pinned),
     });
@@ -59,7 +74,11 @@ export async function createAnnouncement(req, res, next) {
 
 export async function updateAnnouncement(req, res, next) {
   try {
-    const { title, description, batch, subject, pinned } = req.body;
+    const existing = await Announcement.findById(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Announcement not found.' });
+    if (!requireRecordOwner(res, existing.author, req.professor._id, 'announcement')) return;
+    const { title, description, batch, subject, pinned, department, academicBatch, semester } = req.body;
+    if (batch && !requireProfessorBatchAccess(res, req.professor, batch)) return;
     const doc = await Announcement.findByIdAndUpdate(
       req.params.id,
       {
@@ -67,6 +86,9 @@ export async function updateAnnouncement(req, res, next) {
         ...(description?.trim() ? { description: description.trim() } : {}),
         batch: batch || null,
         subject: subject || null,
+        ...(department !== undefined ? { department: department.trim() } : {}),
+        ...(academicBatch !== undefined ? { academicBatch: academicBatch.trim() } : {}),
+        ...(semester !== undefined ? { semester: semester ? Number(semester) : undefined } : {}),
         ...(pinned !== undefined ? { pinned: Boolean(pinned) } : {}),
       },
       { new: true }
@@ -84,8 +106,10 @@ export async function updateAnnouncement(req, res, next) {
 
 export async function deleteAnnouncement(req, res, next) {
   try {
-    const deleted = await Announcement.findByIdAndDelete(req.params.id);
-    if (!deleted) return res.status(404).json({ error: 'Announcement not found.' });
+    const existing = await Announcement.findById(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Announcement not found.' });
+    if (!requireRecordOwner(res, existing.author, req.professor._id, 'announcement')) return;
+    await existing.deleteOne();
     res.json({ deleted: true, id: req.params.id });
   } catch (err) {
     next(err);

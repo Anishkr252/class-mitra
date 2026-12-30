@@ -46,6 +46,10 @@ export const api = {
   // Auth
   register: (payload) => request('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
   login: (payload) => request('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
+  googleLogin: (credential) =>
+    request('/auth/google', { method: 'POST', body: JSON.stringify({ credential }) }),
+  completeGoogleOnboarding: (payload) =>
+    request('/auth/google/onboarding', { method: 'POST', body: JSON.stringify(payload) }),
   sendResetOtp: (payload) =>
     request('/auth/forgot-password/send-otp', { method: 'POST', body: JSON.stringify(payload) }),
   verifyResetOtp: (payload) =>
@@ -58,10 +62,18 @@ export const api = {
   // Academic Metadata
   getBatches: () => request('/academic/batches'),
   createBatch: (payload) => request('/academic/batches', { method: 'POST', body: JSON.stringify(payload) }),
+  deleteBatch: (id) => request(`/academic/batches/${id}`, { method: 'DELETE' }),
   getSubjects: (batchId = '') => request(`/academic/subjects${batchId ? `?batchId=${batchId}` : ''}`),
   createSubject: (payload) => request('/academic/subjects', { method: 'POST', body: JSON.stringify(payload) }),
   deleteSubject: (id) => request(`/academic/subjects/${id}`, { method: 'DELETE' }),
-  getStudents: (batchId = '') => request(`/academic/students${batchId ? `?batchId=${batchId}` : ''}`),
+  getStudents: (params = {}) => {
+    const normalized = typeof params === 'string' ? (params ? { batchId: params } : {}) : params;
+    const clean = Object.fromEntries(Object.entries(normalized).filter(([, v]) => v !== undefined && v !== ''));
+    const q = new URLSearchParams(clean).toString();
+    return request(`/academic/students${q ? `?${q}` : ''}`);
+  },
+  addStudent: (payload) => request('/academic/students', { method: 'POST', body: JSON.stringify(payload) }),
+  deleteStudent: (id) => request(`/academic/students/${id}`, { method: 'DELETE' }),
   getProfessors: () => request('/academic/professors'),
 
   // Study Materials
@@ -88,8 +100,11 @@ export const api = {
     }),
 
   // Attendance
-  getAttendanceSession: (batchId, subjectId, date) =>
-    request(`/attendance/session?batchId=${batchId}&subjectId=${subjectId}&date=${date}`),
+  getAttendanceSession: (batchId, subjectId, date, extra = {}) => {
+    const clean = Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined && v !== ''));
+    const q = new URLSearchParams({ batchId, subjectId, date, ...clean }).toString();
+    return request(`/attendance/session?${q}`);
+  },
   saveAttendance: (payload) =>
     request('/attendance/session', { method: 'POST', body: JSON.stringify(payload) }),
   getAttendanceSummary: (params = {}) => {
@@ -111,8 +126,11 @@ export const api = {
   },
 
   // Marks
-  getMarks: (batchId = '', subjectId = '') => {
-    const q = new URLSearchParams({ ...(batchId ? { batchId } : {}), ...(subjectId ? { subjectId } : {}) }).toString();
+  getMarks: (batchId = '', subjectId = '', extra = {}) => {
+    const clean = Object.fromEntries(
+      Object.entries({ batchId, subjectId, ...extra }).filter(([, v]) => v !== undefined && v !== '')
+    );
+    const q = new URLSearchParams(clean).toString();
     return request(`/marks${q ? `?${q}` : ''}`);
   },
   saveMarksBulk: (payload) => request('/marks/bulk', { method: 'POST', body: JSON.stringify(payload) }),

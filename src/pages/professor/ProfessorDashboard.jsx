@@ -7,6 +7,7 @@ import {
   Clock,
   CalendarCheck,
   Megaphone,
+  Layers,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -31,38 +32,36 @@ import LoadingSpinner from '../../components/LoadingSpinner';
 
 export default function ProfessorDashboard() {
   const navigate = useNavigate();
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-
-  const activeSem = profile?.teachingSemester;
-  const activeBatch = profile?.academicBatch;
 
   useEffect(() => {
     setLoading(true);
     api
-      .getProfessorAnalytics({ semester: activeSem, academicBatch: activeBatch })
+      .getProfessorAnalytics()
       .then(setData)
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [activeSem, activeBatch]);
+  }, []);
 
   if (loading) return <LoadingSpinner label="Loading professor analytics..." />;
 
   const kpis = data?.kpis || {};
   const charts = data?.charts || {};
   const notices = data?.recentAnnouncements || [];
+  const myClasses = data?.myClasses || [];
 
   return (
     <div className="space-y-6">
       <PageHeader
-        breadcrumb="Professor Workspace"
-        title="Faculty Command Dashboard"
-        subtitle="Real-time overview of students, attendance, assignment submissions, and academic performance."
+        breadcrumb={profile?.designation || 'Professor Workspace'}
+        title={user?.name ? `Welcome, ${user.name}` : 'Faculty Command Dashboard'}
+        subtitle="Real-time overview of your classes, students, attendance, assignments, and academic performance."
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => navigate('/professor/select-class')}>
-              Change Batch / Sem
+            <Button variant="secondary" onClick={() => navigate('/professor/classes')}>
+              Manage Classes
             </Button>
             <Button variant="secondary" onClick={() => navigate('/professor/attendance')}>
               Mark Attendance
@@ -74,13 +73,13 @@ export default function ProfessorDashboard() {
         }
       />
 
-      {/* 5 Overview KPIs */}
+      {/* Overview KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <StatCard title="Total Students" value={kpis.totalStudents ?? 0} subtitle="Enrolled across batches" icon={Users} accent="indigo" />
-        <StatCard title="Total Subjects" value={kpis.totalSubjects ?? 0} subtitle="Active curriculum" icon={BookOpen} accent="sky" />
+        <StatCard title="Total Branches / Classes" value={kpis.totalClasses ?? 0} subtitle="Active batches" icon={Layers} accent="indigo" />
+        <StatCard title="Total Students" value={kpis.totalStudents ?? 0} subtitle="Enrolled across batches" icon={Users} accent="sky" />
+        <StatCard title="Total Subjects" value={kpis.totalSubjects ?? 0} subtitle="Active curriculum" icon={BookOpen} accent="emerald" />
         <StatCard title="Active Assignments" value={kpis.activeAssignments ?? 0} subtitle="Published tasks" icon={ClipboardList} accent="amber" />
-        <StatCard title="Pending Submissions" value={kpis.pendingSubmissions ?? 0} subtitle="Awaiting upload" icon={Clock} accent="rose" />
-        <StatCard title="Today's Attendance" value={`${kpis.todaysAttendancePct ?? 0}%`} subtitle="Latest recorded rate" icon={CalendarCheck} accent="emerald" />
+        <StatCard title="Today's Attendance" value={`${kpis.todaysAttendancePct ?? 0}%`} subtitle="Latest recorded rate" icon={CalendarCheck} accent="rose" />
       </div>
 
       {/* Recharts Analytics */}
@@ -131,6 +130,35 @@ export default function ProfessorDashboard() {
             </ResponsiveContainer>
           </div>
         </div>
+      </div>
+
+      {/* My Classes / Manage Classes */}
+      <div className="card p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Layers className="w-4 h-4 text-indigo-600" /> My Classes / Manage Classes
+          </h2>
+          <Button size="sm" variant="secondary" onClick={() => navigate('/professor/classes')}>
+            Manage Classes
+          </Button>
+        </div>
+
+        {myClasses.length === 0 ? (
+          <p className="text-xs text-slate-500">No academic classes created yet.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {myClasses.map((cls) => (
+              <div key={cls._id} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <Badge tone="indigo">{cls.code}</Badge>
+                  <Badge tone="slate">Sem {cls.semester}</Badge>
+                </div>
+                <p className="text-sm font-bold text-slate-900 dark:text-white">{cls.name}</p>
+                <p className="text-xs text-slate-500 mt-1">{cls.department} · {cls.academicYear}</p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Recent Announcements */}

@@ -3,7 +3,7 @@ import { FileText, Download, Plus, Trash2, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../hooks/useAuth';
 import { api } from '../../services/api';
-import { getDownloadHref } from '../../utils/helpers';
+import { getDownloadHref, ACADEMIC_CONFIG } from '../../utils/helpers';
 import PageHeader from '../../components/PageHeader';
 import Button from '../../components/Button';
 import Badge from '../../components/Badge';
@@ -15,7 +15,7 @@ import EmptyState from '../../components/EmptyState';
 export default function SyllabusAndPyqs() {
   const { user, profile } = useAuth();
   const isProfessor = user?.role === 'professor';
-  const activeSem = isProfessor ? profile?.teachingSemester : null;
+  const activeSem = isProfessor && profile?.hasSelectedClass ? profile?.teachingSemester : null;
 
   const [tab, setTab] = useState('syllabus');
   const [syllabusList, setSyllabusList] = useState([]);
@@ -29,6 +29,7 @@ export default function SyllabusAndPyqs() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [form, setForm] = useState({
     title: '',
+    department: '',
     subject: '',
     semester: '5',
     year: '2025',
@@ -75,6 +76,7 @@ export default function SyllabusAndPyqs() {
     }
     const fd = new FormData();
     fd.append('title', form.title);
+    fd.append('department', form.department);
     fd.append('subject', form.subject);
     fd.append('semester', form.semester);
     fd.append('file', form.file);
@@ -237,6 +239,19 @@ export default function SyllabusAndPyqs() {
               className="input-field"
               required
             />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Branch</label>
+            <select
+              value={form.department}
+              onChange={(e) => setForm({ ...form, department: e.target.value })}
+              className="input-field"
+            >
+              <option value="">All Branches</option>
+              {ACADEMIC_CONFIG.branches.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
+            </select>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

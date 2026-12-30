@@ -3,7 +3,7 @@ import { Plus, Pencil, Trash2, Megaphone } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
-import { formatDate } from '../../utils/helpers';
+import { formatDate, ACADEMIC_CONFIG } from '../../utils/helpers';
 import PageHeader from '../../components/PageHeader';
 import Button from '../../components/Button';
 import Badge from '../../components/Badge';
@@ -14,7 +14,7 @@ import EmptyState from '../../components/EmptyState';
 
 export default function AnnouncementManager() {
   const { user, profile } = useAuth();
-  const activeSem = profile?.teachingSemester;
+  const activeSem = profile?.hasSelectedClass ? profile?.teachingSemester : null;
 
   const [announcements, setAnnouncements] = useState([]);
   const [batches, setBatches] = useState([]);
@@ -24,7 +24,16 @@ export default function AnnouncementManager() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [form, setForm] = useState({ title: '', description: '', batch: '', subject: '', pinned: false });
+  const [form, setForm] = useState({
+    title: '',
+    description: '',
+    batch: '',
+    subject: '',
+    department: '',
+    academicBatch: '',
+    semester: '',
+    pinned: false,
+  });
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -54,7 +63,16 @@ export default function AnnouncementManager() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ title: '', description: '', batch: '', subject: '', pinned: false });
+    setForm({
+      title: '',
+      description: '',
+      batch: '',
+      subject: '',
+      department: '',
+      academicBatch: '',
+      semester: '',
+      pinned: false,
+    });
     setModalOpen(true);
   };
 
@@ -65,6 +83,9 @@ export default function AnnouncementManager() {
       description: ann.description,
       batch: ann.batch?._id || '',
       subject: ann.subject?._id || '',
+      department: ann.department || '',
+      academicBatch: ann.academicBatch || '',
+      semester: ann.semester ? String(ann.semester) : '',
       pinned: Boolean(ann.pinned),
     });
     setModalOpen(true);
@@ -184,13 +205,29 @@ export default function AnnouncementManager() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold mb-1">Target Batch</label>
-              <select value={form.batch} onChange={(e) => setForm({ ...form, batch: e.target.value })} className="input-field">
+              <label className="block text-xs font-semibold mb-1">Target Branch</label>
+              <select value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} className="input-field">
+                <option value="">All Branches</option>
+                {ACADEMIC_CONFIG.branches.map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Target Academic Batch</label>
+              <select value={form.academicBatch} onChange={(e) => setForm({ ...form, academicBatch: e.target.value })} className="input-field">
                 <option value="">All Batches</option>
-                {batches.map((b) => (
-                  <option key={b._id} value={b._id}>
-                    {user?.department || b.department} · Batch {profile?.academicBatch || b.academicYear} (Sem {activeSem || b.semester})
-                  </option>
+                {ACADEMIC_CONFIG.getBatches().map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Target Semester</label>
+              <select value={form.semester} onChange={(e) => setForm({ ...form, semester: e.target.value })} className="input-field">
+                <option value="">All Semesters</option>
+                {ACADEMIC_CONFIG.semesters.map((s) => (
+                  <option key={s} value={s}>Semester {s}</option>
                 ))}
               </select>
             </div>

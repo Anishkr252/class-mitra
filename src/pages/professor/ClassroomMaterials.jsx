@@ -3,7 +3,7 @@ import { Plus, Download, Pencil, Trash2, BookOpen, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
-import { formatDate, formatFileSize, getDownloadHref } from '../../utils/helpers';
+import { formatDate, formatFileSize, getDownloadHref, ACADEMIC_CONFIG } from '../../utils/helpers';
 import PageHeader from '../../components/PageHeader';
 import Button from '../../components/Button';
 import Badge from '../../components/Badge';
@@ -14,7 +14,7 @@ import EmptyState from '../../components/EmptyState';
 
 export default function ClassroomMaterials() {
   const { user, profile } = useAuth();
-  const activeSem = profile?.teachingSemester;
+  const activeSem = profile?.hasSelectedClass ? profile?.teachingSemester : null;
 
   const [materials, setMaterials] = useState([]);
   const [subjects, setSubjects] = useState([]);
@@ -30,9 +30,16 @@ export default function ClassroomMaterials() {
   const [newSubject, setNewSubject] = useState({ name: '', code: '', semester: 1, batch: '' });
   const [savingSubject, setSavingSubject] = useState(false);
 
+  const branches = ACADEMIC_CONFIG.branches;
+  const academicBatches = ACADEMIC_CONFIG.getBatches();
+  const semesters = ACADEMIC_CONFIG.semesters;
+
   const [form, setForm] = useState({
     title: '',
     description: '',
+    department: branches[0],
+    academicBatch: academicBatches[academicBatches.length - 1],
+    semester: 1,
     subject: '',
     batch: '',
     resourceType: 'PDF',
@@ -70,6 +77,9 @@ export default function ClassroomMaterials() {
     setForm({
       title: '',
       description: '',
+      department: branches[0],
+      academicBatch: academicBatches[academicBatches.length - 1],
+      semester: activeSem || 1,
       subject: subjects[0]?._id || '',
       batch: batches[0]?._id || '',
       resourceType: 'PDF',
@@ -83,6 +93,9 @@ export default function ClassroomMaterials() {
     setForm({
       title: mat.title,
       description: mat.description || '',
+      department: mat.department || branches[0],
+      academicBatch: mat.academicBatch || academicBatches[academicBatches.length - 1],
+      semester: mat.semester || 1,
       subject: mat.subject?._id || '',
       batch: mat.batch?._id || '',
       resourceType: mat.resourceType || 'PDF',
@@ -101,8 +114,11 @@ export default function ClassroomMaterials() {
     const fd = new FormData();
     fd.append('title', form.title);
     fd.append('description', form.description);
+    fd.append('department', form.department);
+    fd.append('academicBatch', form.academicBatch);
+    fd.append('semester', String(form.semester));
     fd.append('subject', form.subject);
-    fd.append('batch', form.batch);
+    fd.append('batch', form.batch || batches[0]?._id || '');
     fd.append('resourceType', form.resourceType);
     if (form.file) fd.append('file', form.file);
 
@@ -152,7 +168,7 @@ export default function ClassroomMaterials() {
         batch: newSubject.batch || batches[0]?._id,
       });
       toast.success('Subject added');
-      setNewSubject({ name: '', code: '', semester: 1, batch: batches[0]?._id || '' });
+      setNewSubject({ name: '', code: '', semester: activeSem || 1, batch: batches[0]?._id || '' });
       await loadData();
     } catch (err) {
       toast.error(err.message || 'Failed to add subject');
@@ -296,13 +312,53 @@ export default function ClassroomMaterials() {
               className="input-field"
             />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Branch</label>
+              <select
+                value={form.department}
+                onChange={(e) => setForm({ ...form, department: e.target.value })}
+                className="input-field"
+                required
+              >
+                {branches.map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Batch</label>
+              <select
+                value={form.academicBatch}
+                onChange={(e) => setForm({ ...form, academicBatch: e.target.value })}
+                className="input-field"
+                required
+              >
+                {academicBatches.map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Semester</label>
+              <select
+                value={form.semester}
+                onChange={(e) => setForm({ ...form, semester: Number(e.target.value) })}
+                className="input-field"
+                required
+              >
+                {semesters.map((s) => (
+                  <option key={s} value={s}>Semester {s}</option>
+                ))}
+              </select>
+            </div>
             <div>
               <label className="block text-xs font-semibold mb-1">Subject</label>
               <select
                 value={form.subject}
                 onChange={(e) => setForm({ ...form, subject: e.target.value })}
                 className="input-field"
+                required
               >
                 {subjects.map((s) => (
                   <option key={s._id} value={s._id}>
@@ -311,33 +367,19 @@ export default function ClassroomMaterials() {
                 ))}
               </select>
             </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1">Batch</label>
-              <select
-                value={form.batch}
-                onChange={(e) => setForm({ ...form, batch: e.target.value })}
-                className="input-field"
-              >
-                {batches.map((b) => (
-                  <option key={b._id} value={b._id}>
-                    {user?.department || b.department} · Batch {profile?.academicBatch || b.academicYear} (Sem {activeSem || b.semester})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1">Type</label>
-              <select
-                value={form.resourceType}
-                onChange={(e) => setForm({ ...form, resourceType: e.target.value })}
-                className="input-field"
-              >
-                <option value="PDF">PDF</option>
-                <option value="Book">Book</option>
-                <option value="Notes">Notes</option>
-                <option value="Slides">Slides</option>
-              </select>
-            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Type</label>
+            <select
+              value={form.resourceType}
+              onChange={(e) => setForm({ ...form, resourceType: e.target.value })}
+              className="input-field"
+            >
+              <option value="PDF">PDF</option>
+              <option value="Book">Book</option>
+              <option value="Notes">Notes</option>
+              <option value="Slides">Slides</option>
+            </select>
           </div>
 
           <div>
@@ -367,79 +409,6 @@ export default function ClassroomMaterials() {
         title="Delete Study Material"
         message={`Delete "${deleteTarget?.title}"? Students will no longer be able to download it.`}
       />
-
-      <Modal
-        isOpen={subjectModalOpen}
-        onClose={() => setSubjectModalOpen(false)}
-        title="Manage Subjects"
-      >
-        <div className="space-y-5">
-          <form onSubmit={handleAddSubject} className="space-y-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-            <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Add New Subject</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input
-                type="text"
-                value={newSubject.name}
-                onChange={(e) => setNewSubject({ ...newSubject, name: e.target.value })}
-                className="input-field"
-                placeholder="Subject Name (e.g. Computer Networks)"
-                required
-              />
-              <input
-                type="text"
-                value={newSubject.code}
-                onChange={(e) => setNewSubject({ ...newSubject, code: e.target.value.toUpperCase() })}
-                className="input-field"
-                placeholder="Code (e.g. CS504)"
-                required
-              />
-              <select
-                value={newSubject.semester}
-                onChange={(e) => setNewSubject({ ...newSubject, semester: Number(e.target.value) })}
-                className="input-field"
-              >
-                {[1, 2, 3, 4, 5, 6, 7, 8].map((sem) => (
-                  <option key={sem} value={sem}>
-                    Semester {sem}
-                  </option>
-                ))}
-              </select>
-              <Button type="submit" icon={Plus} disabled={savingSubject}>
-                {savingSubject ? 'Adding...' : 'Add Subject'}
-              </Button>
-            </div>
-          </form>
-
-          <div className="space-y-2 max-h-64 overflow-y-auto">
-            <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Existing Subjects ({subjects.length})</p>
-            {subjects.length === 0 ? (
-              <p className="text-xs text-slate-500 py-3 text-center">No subjects found.</p>
-            ) : (
-              subjects.map((sub) => (
-                <div
-                  key={sub._id}
-                  className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-                >
-                  <div>
-                    <p className="text-xs font-bold text-slate-900 dark:text-white">
-                      {sub.code} — {sub.name}
-                    </p>
-                    <p className="text-[11px] text-slate-500">Semester {sub.semester}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteSubject(sub)}
-                    aria-label={`Delete ${sub.code}`}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      </Modal>
     </div>
   );
 }

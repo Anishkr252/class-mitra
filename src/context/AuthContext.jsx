@@ -1,7 +1,6 @@
-import { createContext, useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { api, getStoredToken, setStoredToken } from '../services/api';
-
-export const AuthContext = createContext(null);
+import { AuthContext } from './authContextValue';
 
 const PROF_CLASS_KEY = 'prof_class_selected';
 
@@ -31,8 +30,13 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    loadSession();
-  }, [loadSession]);
+    sessionStorage.removeItem(PROF_CLASS_KEY);
+    setStoredToken(null);
+    setUser(null);
+    setProfile(null);
+    setClassSelected(false);
+    setLoading(false);
+  }, []);
 
   const login = async (email, password) => {
     const data = await api.login({ email, password });
@@ -41,7 +45,31 @@ export function AuthProvider({ children }) {
     setStoredToken(data.token);
     setUser(data.user);
     setProfile(data.profile);
-    return data.user;
+    return { user: data.user, profile: data.profile };
+  };
+
+  const loginWithGoogle = async (credential) => {
+    const data = await api.googleLogin(credential);
+    sessionStorage.removeItem(PROF_CLASS_KEY);
+    setClassSelected(false);
+    setStoredToken(data.token);
+    setUser(data.user);
+    setProfile(data.profile);
+    return {
+      user: data.user,
+      profile: data.profile,
+      needsRoleSelection: Boolean(data.needsRoleSelection || data.user?.roleConfirmed === false),
+    };
+  };
+
+  const completeGoogleOnboarding = async (payload) => {
+    const data = await api.completeGoogleOnboarding(payload);
+    sessionStorage.removeItem(PROF_CLASS_KEY);
+    setClassSelected(false);
+    setStoredToken(data.token);
+    setUser(data.user);
+    setProfile(data.profile);
+    return { user: data.user, profile: data.profile };
   };
 
   const register = async (payload) => {
@@ -60,6 +88,11 @@ export function AuthProvider({ children }) {
     setStoredToken(null);
     setUser(null);
     setProfile(null);
+    try {
+      window.google?.accounts?.id?.disableAutoSelect?.();
+    } catch {
+      // ignore GSI cleanup errors
+    }
   };
 
   const markClassSelected = () => {
@@ -75,6 +108,13 @@ export function AuthProvider({ children }) {
       ...(payload.academicBatch !== undefined ? { academicBatch: payload.academicBatch } : {}),
       ...(payload.teachingSemester !== undefined ? { teachingSemester: Number(payload.teachingSemester) } : {}),
       ...(payload.semester !== undefined ? { semester: Number(payload.semester) } : {}),
+      ...(data.user?.role === 'student' && (payload.academicBatch !== undefined || payload.semester !== undefined)
+        ? { hasSelectedClass: true }
+        : {}),
+      ...(data.user?.role === 'professor' &&
+      (payload.academicBatch !== undefined || payload.teachingSemester !== undefined)
+        ? { hasSelectedClass: true }
+        : {}),
     });
     return data;
   };
@@ -88,6 +128,8 @@ export function AuthProvider({ children }) {
         classSelected,
         markClassSelected,
         login,
+        loginWithGoogle,
+        completeGoogleOnboarding,
         register,
         logout,
         updateProfile,

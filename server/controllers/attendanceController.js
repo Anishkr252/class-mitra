@@ -1,17 +1,32 @@
 import Attendance from '../models/Attendance.js';
 import Student from '../models/Student.js';
 import Subject from '../models/Subject.js';
+import { requireProfessorBatchAccess } from '../utils/rbac.js';
 
 export async function getAttendanceSession(req, res, next) {
   try {
-    const { batchId, subjectId, date } = req.query;
+    const { batchId, subjectId, date, department, academicBatch, semester } = req.query;
     if (!batchId || !subjectId || !date) {
       return res.status(400).json({ error: 'batchId, subjectId, and date are required.' });
     }
+    if (!requireProfessorBatchAccess(res, req.professor, batchId)) return;
 
-    const students = await Student.find({ batch: batchId })
+    const studentFilter = {};
+    if (batchId) studentFilter.batch = batchId;
+    if (department) studentFilter.department = department;
+    if (academicBatch) studentFilter.academicBatch = academicBatch;
+    if (semester) studentFilter.semester = Number(semester);
+
+    let students = await Student.find(studentFilter)
       .populate('user', 'name email')
       .sort({ rollNo: 1 });
+
+    // Fallback to batch-only if no student has exact optional metadata match
+    if (students.length === 0 && (department || academicBatch || semester)) {
+      students = await Student.find({ batch: batchId })
+        .populate('user', 'name email')
+        .sort({ rollNo: 1 });
+    }
 
     const existing = await Attendance.findOne({ batch: batchId, subject: subjectId, date });
     const statusMap = new Map();
@@ -42,10 +57,11 @@ export async function getAttendanceSession(req, res, next) {
 
 export async function saveAttendance(req, res, next) {
   try {
-    const { batchId, subjectId, date, records } = req.body;
+    const { batchId, subjectId, date, records, department, academicBatch, semester } = req.body;
     if (!batchId || !subjectId || !date || !Array.isArray(records)) {
       return res.status(400).json({ error: 'batchId, subjectId, date, and records are required.' });
     }
+    if (!requireProfessorBatchAccess(res, req.professor, batchId)) return;
 
     const formatted = records.map((r) => ({
       student: r.studentId || r.student,
@@ -57,6 +73,9 @@ export async function saveAttendance(req, res, next) {
       {
         batch: batchId,
         subject: subjectId,
+        department: department || '',
+        academicBatch: academicBatch || '',
+        ...(semester ? { semester: Number(semester) } : {}),
         date,
         markedBy: req.professor._id,
         records: formatted,
@@ -105,8 +124,13 @@ export async function getAttendanceSummary(req, res, next) {
 
     // Professor view: subject-wise & student-wise attendance report
     const { batchId, subjectId } = req.query;
+    if (batchId && !requireProfessorBatchAccess(res, req.professor, batchId)) return;
     const filter = {};
-    if (batchId) filter.batch = batchId;
+    if (batchId) {
+      filter.batch = batchId;
+    } else if (req.professor) {
+      filter.batch = { $in: req.professor.batches || [] };
+    }
     if (subjectId) filter.subject = subjectId;
 
     const sessions = await Attendance.find(filter)
@@ -114,9 +138,10 @@ export async function getAttendanceSummary(req, res, next) {
       .populate('batch', 'name code')
       .sort({ date: -1 });
 
-    const students = batchId
-      ? await Student.find({ batch: batchId }).populate('user', 'name').sort({ rollNo: 1 })
-      : await Student.find().populate('user', 'name').sort({ rollNo: 1 });
+    const studentFilter = batchId
+      ? { batch: batchId }
+      : { batch: { $in: req.professor?.batches || [] } };
+    const students = await Student.find(studentFilter).populate('user', 'name').sort({ rollNo: 1 });
 
     const studentReport = students.map((stu) => {
       let total = 0;
@@ -151,14 +176,20 @@ export async function getAttendanceSummary(req, res, next) {
 export async function exportAttendanceCsv(req, res, next) {
   try {
     const { batchId, subjectId } = req.query;
+    if (batchId && !requireProfessorBatchAccess(res, req.professor, batchId)) return;
     const filter = {};
-    if (batchId) filter.batch = batchId;
+    if (batchId) {
+      filter.batch = batchId;
+    } else if (req.professor) {
+      filter.batch = { $in: req.professor.batches || [] };
+    }
     if (subjectId) filter.subject = subjectId;
 
     const sessions = await Attendance.find(filter).sort({ date: 1 });
-    const students = batchId
-      ? await Student.find({ batch: batchId }).populate('user', 'name').sort({ rollNo: 1 })
-      : await Student.find().populate('user', 'name').sort({ rollNo: 1 });
+    const studentFilter = batchId
+      ? { batch: batchId }
+      : { batch: { $in: req.professor?.batches || [] } };
+    const students = await Student.find(studentFilter).populate('user', 'name').sort({ rollNo: 1 });
 
     const rows = [['Roll No', 'Student Name', 'Total Classes', 'Attended', 'Absent', 'Attendance %']];
     for (const stu of students) {

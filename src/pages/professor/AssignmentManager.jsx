@@ -14,7 +14,7 @@ import EmptyState from '../../components/EmptyState';
 
 export default function AssignmentManager() {
   const { user, profile } = useAuth();
-  const activeSem = profile?.teachingSemester;
+  const activeSem = profile?.hasSelectedClass ? profile?.teachingSemester : null;
 
   const [assignments, setAssignments] = useState([]);
   const [subjects, setSubjects] = useState([]);
@@ -216,7 +216,6 @@ export default function AssignmentManager() {
               >
                 {batches.map((b) => (
                   <option key={b._id} value={b._id}>
-                    {user?.department || b.department} · Batch {profile?.academicBatch || b.academicYear} (Sem {activeSem || b.semester})
                   </option>
                 ))}
               </select>

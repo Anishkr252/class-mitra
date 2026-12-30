@@ -5,8 +5,19 @@ const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
-    password: { type: String, required: true, minlength: 6, select: false },
+    password: {
+      type: String,
+      required: function () {
+        return !this.googleSub;
+      },
+      minlength: 6,
+      select: false,
+    },
     role: { type: String, enum: ['professor', 'student'], required: true, index: true },
+    roleConfirmed: { type: Boolean, default: true },
+    googleSub: { type: String, unique: true, sparse: true, index: true },
+    authProvider: { type: String, enum: ['local', 'google', 'both'], default: 'local' },
+    avatar: { type: String, default: '' },
     phone: { type: String, default: '' },
     department: { type: String, default: 'Computer Science' },
     resetOtp: { type: String, select: false },
@@ -24,6 +35,7 @@ userSchema.pre('save', async function (next) {
 });
 
 userSchema.methods.comparePassword = function (candidate) {
+  if (!this.password) return Promise.resolve(false);
   return bcrypt.compare(candidate, this.password);
 };
 

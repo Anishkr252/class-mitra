@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, CalendarCheck, Clock, CheckCircle2, Megaphone } from 'lucide-react';
+import { BookOpen, CalendarCheck, Clock, CheckCircle2, Megaphone, FileText, Phone, GraduationCap } from 'lucide-react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -22,7 +22,7 @@ import Button from '../../components/Button';
 import LoadingSpinner from '../../components/LoadingSpinner';
 
 export default function StudentDashboard() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -40,6 +40,10 @@ export default function StudentDashboard() {
   const kpis = data?.kpis || {};
   const charts = data?.charts || {};
   const notices = data?.latestAnnouncements || [];
+  const materials = data?.recentMaterials || [];
+  const syllabus = data?.relevantSyllabus || [];
+  const pyqs = data?.relevantPyqs || [];
+  const faculty = data?.associatedFaculty || [];
 
   return (
     <div className="space-y-6">
@@ -58,6 +62,25 @@ export default function StudentDashboard() {
           </div>
         }
       />
+
+      {/* Student Academic Enrollment Summary */}
+      <div className="card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+            <GraduationCap className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-sm font-bold text-slate-900 dark:text-white">{user?.name || 'Student'}</p>
+            <p className="text-xs text-slate-500">Roll No: <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">{profile?.rollNo || '—'}</span></p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <Badge tone="indigo">{profile?.department || user?.department || 'Computer Science'}</Badge>
+          <Badge tone="slate">Batch {profile?.academicBatch || profile?.batch?.academicYear || '2026-2027'}</Badge>
+          {profile?.session && <Badge tone="slate">Session {profile.session}</Badge>}
+          <Badge tone="emerald">Semester {profile?.semester || 1}</Badge>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard title="Total Subjects" value={kpis.totalSubjects ?? 0} subtitle="Enrolled this semester" icon={BookOpen} accent="indigo" />
@@ -140,6 +163,84 @@ export default function StudentDashboard() {
             ))}
           </div>
         )}
+      </div>
+
+      {/* Materials, Syllabus/PYQs & Associated Faculty */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="card p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-indigo-600" /> Study Materials
+            </h2>
+            <Button size="sm" variant="secondary" onClick={() => navigate('/student/materials')}>
+              View All
+            </Button>
+          </div>
+          {materials.length === 0 ? (
+            <p className="text-xs text-slate-500">No study materials for your class yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {materials.map((m) => (
+                <div key={m._id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                  <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{m.title}</p>
+                  <p className="text-[11px] text-slate-500">{m.subject?.code || 'Material'} · {m.resourceType}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="card p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <FileText className="w-4 h-4 text-indigo-600" /> Syllabus & PYQs
+            </h2>
+            <Button size="sm" variant="secondary" onClick={() => navigate('/student/resources')}>
+              View All
+            </Button>
+          </div>
+          {syllabus.length === 0 && pyqs.length === 0 ? (
+            <p className="text-xs text-slate-500">No syllabus or PYQs for your semester yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {syllabus.map((s) => (
+                <div key={s._id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                  <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{s.title}</p>
+                  <p className="text-[11px] text-slate-500">Syllabus · {s.subject?.code}</p>
+                </div>
+              ))}
+              {pyqs.map((p) => (
+                <div key={p._id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                  <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{p.title}</p>
+                  <p className="text-[11px] text-slate-500">PYQ {p.year} · {p.subject?.code}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="card p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Phone className="w-4 h-4 text-indigo-600" /> Associated Faculty
+            </h2>
+            <Button size="sm" variant="secondary" onClick={() => navigate('/student/faculty')}>
+              View All
+            </Button>
+          </div>
+          {faculty.length === 0 ? (
+            <p className="text-xs text-slate-500">No faculty linked yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {faculty.map((f) => (
+                <div key={f._id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                  <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{f.user?.name || 'Professor'}</p>
+                  <p className="text-[11px] text-slate-500 truncate">{f.designation} · {f.user?.email}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

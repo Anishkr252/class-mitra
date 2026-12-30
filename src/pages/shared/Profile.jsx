@@ -3,6 +3,7 @@ import { Save, Shield, KeyRound, Mail, Phone, CheckCircle2 } from 'lucide-react'
 import toast from 'react-hot-toast';
 import { useAuth } from '../../hooks/useAuth';
 import { api } from '../../services/api';
+import { getStudentSessions } from '../../utils/helpers';
 import PageHeader from '../../components/PageHeader';
 import Button from '../../components/Button';
 import Badge from '../../components/Badge';
@@ -11,6 +12,7 @@ import PasswordInput from '../../components/PasswordInput';
 export default function Profile() {
   const { user, profile, updateProfile } = useAuth();
   const initialPhone = (user?.phone || profile?.phone || '').replace(/\D/g, '');
+  const sessions = getStudentSessions();
   const [form, setForm] = useState({
     name: user?.name || '',
     phone: initialPhone.length > 10 ? initialPhone.slice(-10) : initialPhone,
@@ -18,6 +20,7 @@ export default function Profile() {
     designation: profile?.designation || 'Associate Professor',
     office: profile?.office || '',
     semester: profile?.semester || 1,
+    session: profile?.session || sessions[sessions.length - 1],
     rollNo: profile?.rollNo || '',
     registrationNo: profile?.registrationNo || '',
   });
@@ -32,6 +35,33 @@ export default function Profile() {
   const [otpLoading, setOtpLoading] = useState(false);
 
   const otpIdentifier = otpChannel === 'email' ? user?.email || '' : form.phone || '';
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!/^[6-9]\d{9}$/.test(form.phone) || /^(\d)\1{9}$/.test(form.phone)) {
+      toast.error('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    if (user?.role === 'student') {
+      if (!/^\d{5}$/.test(form.rollNo) || /^0{5}$/.test(form.rollNo)) {
+        toast.error('Please enter a valid 5-digit roll number.');
+        return;
+      }
+      if (!/^\d{11}$/.test(form.registrationNo) || /^0{11}$/.test(form.registrationNo)) {
+        toast.error('Please enter a valid 11-digit registration number.');
+        return;
+      }
+    }
+    setSaving(true);
+    try {
+      await updateProfile(form);
+      toast.success('Profile updated successfully');
+    } catch (err) {
+      toast.error(err.message || 'Failed to update profile');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleSendPasswordOtp = async () => {
     if (otpChannel === 'phone' && (!/^[6-9]\d{9}$/.test(otpIdentifier) || /^(\d)\1{9}$/.test(otpIdentifier))) {
@@ -83,33 +113,6 @@ export default function Profile() {
       toast.error(err.message || 'Failed to change password');
     } finally {
       setOtpLoading(false);
-    }
-  };
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    if (!/^[6-9]\d{9}$/.test(form.phone) || /^(\d)\1{9}$/.test(form.phone)) {
-      toast.error('Please enter a valid 10-digit mobile number.');
-      return;
-    }
-    if (user?.role === 'student') {
-      if (!/^\d{5}$/.test(form.rollNo) || /^0{5}$/.test(form.rollNo)) {
-        toast.error('Please enter a valid 5-digit roll number.');
-        return;
-      }
-      if (!/^\d{11}$/.test(form.registrationNo) || /^0{11}$/.test(form.registrationNo)) {
-        toast.error('Please enter a valid 11-digit registration number.');
-        return;
-      }
-    }
-    setSaving(true);
-    try {
-      await updateProfile(form);
-      toast.success('Profile updated successfully');
-    } catch (err) {
-      toast.error(err.message || 'Failed to update profile');
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -175,12 +178,17 @@ export default function Profile() {
             <>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Designation</label>
-                <input
-                  type="text"
+                <select
                   value={form.designation}
                   onChange={(e) => setForm({ ...form, designation: e.target.value })}
                   className="input-field"
-                />
+                >
+                  {['Assistant Professor', 'Associate Professor', 'Professor', 'HOD', 'Lecturer'].map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Office Room</label>
@@ -194,6 +202,21 @@ export default function Profile() {
             </>
           ) : (
             <>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Session</label>
+                <select
+                  value={form.session}
+                  onChange={(e) => setForm({ ...form, session: e.target.value })}
+                  className="input-field"
+                  required
+                >
+                  {sessions.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Semester</label>
                 <select

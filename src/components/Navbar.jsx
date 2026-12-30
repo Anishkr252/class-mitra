@@ -1,16 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Menu, Bell, Sun, Moon, ChevronDown, LogOut, UserCircle } from 'lucide-react';
+import { Menu, Bell, Sun, Moon, ChevronDown, LogOut } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../context/ThemeContext';
 import { api } from '../services/api';
-import { getInitials, formatDate, getCurrentAcademicYear, getAcademicBatches } from '../utils/helpers';
+import { getInitials, formatDate, getCurrentAcademicYear } from '../utils/helpers';
 
 export default function Navbar({ onOpenMobileMenu }) {
-  const academicYear = getCurrentAcademicYear();
-  const academicBatches = getAcademicBatches();
   const { user, profile, updateProfile, logout } = useAuth();
+  const academicYear = getCurrentAcademicYear();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
@@ -42,28 +41,10 @@ export default function Navbar({ onOpenMobileMenu }) {
     const newSem = Number(e.target.value);
     setUpdatingSelection(true);
     try {
-      if (user?.role === 'professor') {
-        await updateProfile({ teachingSemester: newSem });
-        toast.success(`Teaching Semester updated to Sem ${newSem}`);
-      } else {
-        await updateProfile({ semester: newSem });
-        toast.success(`Semester updated to Sem ${newSem}`);
-      }
+      await updateProfile({ semester: newSem });
+      toast.success(`Semester updated to Sem ${newSem}`);
     } catch (err) {
       toast.error(err.message || 'Failed to update semester');
-    } finally {
-      setUpdatingSelection(false);
-    }
-  };
-
-  const handleBatchChange = async (e) => {
-    const newBatch = e.target.value;
-    setUpdatingSelection(true);
-    try {
-      await updateProfile({ academicBatch: newBatch });
-      toast.success(`Academic Batch updated to ${newBatch}`);
-    } catch (err) {
-      toast.error(err.message || 'Failed to update academic batch');
     } finally {
       setUpdatingSelection(false);
     }
@@ -87,7 +68,7 @@ export default function Navbar({ onOpenMobileMenu }) {
           <Menu className="w-5 h-5" />
         </button>
         <div className="hidden sm:flex items-center gap-2 text-xs">
-          {user?.role === 'professor' ? (
+          {user?.role !== 'professor' && (
             <>
               <span className="px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-semibold max-w-[220px] truncate">
                 {user?.department || 'Computer Science'}
@@ -95,30 +76,14 @@ export default function Navbar({ onOpenMobileMenu }) {
               <span className="px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-semibold">
                 Batch {profile?.academicBatch || academicYear}
               </span>
-              <span className="px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-semibold">
-                Sem {profile?.teachingSemester || 1}
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-semibold">
-                Academic Year {academicYear}
-              </span>
-              {user?.role === 'student' && (
-                <select
-                  aria-label="Select Semester"
-                  value={profile?.semester || 1}
-                  onChange={handleSemesterChange}
-                  disabled={updatingSelection}
-                  className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
-                >
-                  {[1, 2, 3, 4, 5, 6, 7, 8].map((sem) => (
-                    <option key={sem} value={sem}>
-                      Sem {sem}
-                    </option>
-                  ))}
-                </select>
+              {profile?.session && (
+                <span className="px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-semibold">
+                  Session {profile.session}
+                </span>
               )}
+              <span className="px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-semibold">
+                Sem {profile?.semester || 1}
+              </span>
             </>
           )}
         </div>
@@ -205,17 +170,6 @@ export default function Navbar({ onOpenMobileMenu }) {
                 <p className="text-[11px] text-slate-500 truncate">{user?.email}</p>
               </div>
               <div className="p-1.5 space-y-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowProfile(false);
-                    navigate(`/${user?.role}/profile`);
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  <UserCircle className="w-4 h-4" />
-                  My Profile
-                </button>
                 <button
                   type="button"
                   onClick={handleLogout}

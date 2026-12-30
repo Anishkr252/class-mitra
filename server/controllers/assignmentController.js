@@ -1,5 +1,6 @@
 import Assignment from '../models/Assignment.js';
 import Submission from '../models/Submission.js';
+import { requireProfessorBatchAccess, requireRecordOwner } from '../utils/rbac.js';
 import Student from '../models/Student.js';
 
 export async function getAssignments(req, res, next) {
@@ -57,6 +58,7 @@ export async function createAssignment(req, res, next) {
     if (!title?.trim() || !description?.trim() || !subject || !batch || !deadline) {
       return res.status(400).json({ error: 'Title, description, subject, batch, and deadline are required.' });
     }
+    if (!requireProfessorBatchAccess(res, req.professor, batch)) return;
 
     const assignment = await Assignment.create({
       title: title.trim(),
@@ -83,8 +85,10 @@ export async function createAssignment(req, res, next) {
 
 export async function deleteAssignment(req, res, next) {
   try {
-    const deleted = await Assignment.findByIdAndDelete(req.params.id);
-    if (!deleted) return res.status(404).json({ error: 'Assignment not found.' });
+    const assignment = await Assignment.findById(req.params.id);
+    if (!assignment) return res.status(404).json({ error: 'Assignment not found.' });
+    if (!requireRecordOwner(res, assignment.professor, req.professor._id, 'assignment')) return;
+    await assignment.deleteOne();
     await Submission.deleteMany({ assignment: req.params.id });
     res.json({ deleted: true, id: req.params.id });
   } catch (err) {
@@ -95,9 +99,18 @@ export async function deleteAssignment(req, res, next) {
 export async function getSubmissions(req, res, next) {
   try {
     const filter = {};
-    if (req.query.assignmentId) filter.assignment = req.query.assignmentId;
+    if (req.query.assignmentId) {
+      if (req.user.role === 'professor' && req.professor) {
+        const asg = await Assignment.findById(req.query.assignmentId).select('professor');
+        if (asg && !requireRecordOwner(res, asg.professor, req.professor._id, 'assignment')) return;
+      }
+      filter.assignment = req.query.assignmentId;
+    }
     if (req.user.role === 'student' && req.student) {
       filter.student = req.student._id;
+    } else if (req.user.role === 'professor' && req.professor && !req.query.assignmentId) {
+      const ownAssignments = await Assignment.find({ professor: req.professor._id }).select('_id');
+      filter.assignment = { $in: ownAssignments.map((a) => a._id) };
     }
 
     const submissions = await Submission.find(filter)
@@ -129,6 +142,13 @@ export async function submitAssignment(req, res, next) {
     if (!assignment) {
       return res.status(404).json({ error: 'Assignment not found.' });
     }
+    if (
+      assignment.batch &&
+      req.student.batch &&
+      String(assignment.batch) !== String(req.student.batch)
+    ) {
+      return res.status(403).json({ error: 'Access denied: this assignment is not for your class.' });
+    }
 
     const now = new Date();
     const status = now <= new Date(assignment.deadline) ? 'On Time' : 'Late';
@@ -153,16 +173,13 @@ export async function submitAssignment(req, res, next) {
 export async function gradeSubmission(req, res, next) {
   try {
     const { marksObtained, feedback } = req.body;
-    const sub = await Submission.findByIdAndUpdate(
-      req.params.id,
-      {
-        ...(marksObtained !== undefined ? { marksObtained: Number(marksObtained) } : {}),
-        ...(feedback !== undefined ? { feedback } : {}),
-      },
-      { new: true }
-    );
-    if (!sub) return res.status(404).json({ error: 'Submission not found.' });
-    res.json(sub);
+    const existing = await Submission.findById(req.params.id).populate('assignment', 'professor');
+    if (!existing) return res.status(404).json({ error: 'Submission not found.' });
+    if (!requireRecordOwner(res, existing.assignment?.professor, req.professor._id, 'assignment submission')) return;
+    if (marksObtained !== undefined) existing.marksObtained = Number(marksObtained);
+    if (feedback !== undefined) existing.feedback = feedback;
+    await existing.save();
+    res.json(existing);
   } catch (err) {
     next(err);
   }

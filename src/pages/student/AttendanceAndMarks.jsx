@@ -8,7 +8,7 @@ import DataTable from '../../components/DataTable';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import EmptyState from '../../components/EmptyState';
 
-export default function AttendanceAndMarks() {
+export default function AttendanceAndMarks({ section = 'all' }) {
   const [attendance, setAttendance] = useState([]);
   const [marks, setMarks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -48,16 +48,31 @@ export default function AttendanceAndMarks() {
     },
   ];
 
+  const showAttendance = section === 'all' || section === 'attendance';
+  const showMarks = section === 'all' || section === 'marks';
+
   return (
     <div className="space-y-6">
       <PageHeader
         breadcrumb="Academic Records"
-        title="Attendance & Published Mid-Sem Marks"
-        subtitle="Track subject-wise attendance progress and view marks published by your professors."
+        title={
+          section === 'attendance'
+            ? 'Subject-Wise Attendance'
+            : section === 'marks'
+            ? 'Published Mid-Sem Marks'
+            : 'Attendance & Published Mid-Sem Marks'
+        }
+        subtitle={
+          section === 'attendance'
+            ? 'Track your subject-wise attendance percentage and class counts.'
+            : section === 'marks'
+            ? 'View mid-semester marks published by your professors.'
+            : 'Track subject-wise attendance progress and view marks published by your professors.'
+        }
       />
 
       {/* Subject-wise Attendance with Progress Bars */}
-      <div className="card p-5 space-y-4">
+      {showAttendance && <div className="card p-5 space-y-4">
         <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
           <CalendarCheck className="w-4 h-4 text-indigo-600" /> Subject-Wise Attendance
         </h2>
@@ -94,10 +109,10 @@ export default function AttendanceAndMarks() {
             ))}
           </div>
         )}
-      </div>
+      </div>}
 
       {/* Published Mid-Sem Marks */}
-      <div className="space-y-3">
+      {showMarks && <div className="space-y-3">
         <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
           <Award className="w-4 h-4 text-indigo-600" /> Published Mid-Semester Marks
         </h2>
@@ -107,7 +122,7 @@ export default function AttendanceAndMarks() {
           emptyTitle="No published marks yet"
           emptyDescription="Marks will appear here once your professors publish them."
         />
-      </div>
+      </div>}
     </div>
   );
 }

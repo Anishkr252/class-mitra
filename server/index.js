@@ -1,7 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import { connectDatabase } from './config/db.js';
+import { connectDatabase, closeDatabase } from './config/db.js';
 import { seedDatabaseIfEmpty } from './utils/seed.js';
 import { UPLOADS_DIR } from './middleware/upload.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -46,9 +46,17 @@ app.use(errorHandler);
 async function startServer() {
   await connectDatabase();
   await seedDatabaseIfEmpty();
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`ClassMitra Backend running on http://localhost:${PORT}`);
   });
+
+  const shutdown = async () => {
+    server.close();
+    await closeDatabase();
+    process.exit(0);
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 }
 
 startServer().catch((err) => {

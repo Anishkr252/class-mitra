@@ -73,3 +73,49 @@ export function getAcademicBatches(date = new Date(), count = 5) {
   }
   return batches;
 }
+
+/**
+ * Returns 4-year B.Tech student sessions (e.g. "2023-2027", "2024-2028") using an August admission cycle.
+ */
+export function getStudentSessions(date = new Date(), count = 5) {
+  const year = date.getFullYear();
+  const month = date.getMonth() + 1;
+  const latestStartYear = month >= 8 ? year : year - 1;
+  const sessions = [];
+  for (let i = count - 1; i >= 0; i -= 1) {
+    const start = latestStartYear - i;
+    sessions.push(`${start}-${start + 4}`);
+  }
+  return sessions;
+}
+
+/**
+ * Computes the 1-year academic batch (e.g. "2026-2027", "2027-2028") from a student's 4-year session and semester.
+ */
+export function getAcademicBatchForSemester(session, semester = 1, fallbackDate = new Date()) {
+  const match = String(session || '').match(/^(\d{4})-/);
+  const fallbackStart = fallbackDate.getMonth() + 1 >= 8 ? fallbackDate.getFullYear() : fallbackDate.getFullYear() - 1;
+  const baseYear = match ? Number(match[1]) : fallbackStart;
+  const sem = Math.max(1, Math.min(8, Number(semester) || 1));
+  const yearOffset = Math.floor((sem - 1) / 2);
+  const start = baseYear + yearOffset;
+  return `${start}-${start + 1}`;
+}
+
+/**
+ * Configurable academic options for Branches, Batches (4-year sessions), and Semesters.
+ */
+export const ACADEMIC_CONFIG = {
+  branches: [
+    'Computer Science Engineering (CSE)',
+    'B.Tech CSE (AI & ML)',
+    'B.Tech CSE (Data Science)',
+    'Information Technology (IT)',
+    'Electronics and Communication (ECE)',
+    'Electrical Engineering (EE)',
+    'Mechanical Engineering (ME)',
+    'Civil Engineering (CE)',
+  ],
+  semesters: [1, 2, 3, 4, 5, 6, 7, 8],
+  getBatches: () => getStudentSessions(),
+};

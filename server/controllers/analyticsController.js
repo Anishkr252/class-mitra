@@ -1,23 +1,30 @@
 import Student from '../models/Student.js';
+import Batch from '../models/Batch.js';
 import Subject from '../models/Subject.js';
 import Assignment from '../models/Assignment.js';
 import Submission from '../models/Submission.js';
 import Attendance from '../models/Attendance.js';
 import Mark from '../models/Mark.js';
 import Announcement from '../models/Announcement.js';
+import StudyMaterial from '../models/StudyMaterial.js';
+import Syllabus from '../models/Syllabus.js';
+import PreviousYearPaper from '../models/PreviousYearPaper.js';
+import Professor from '../models/Professor.js';
 
 export async function getProfessorAnalytics(req, res, next) {
   try {
-    const requestedSem = Number(req.query.semester || req.professor?.teachingSemester);
+    const requestedSem = Number(req.query.semester);
     const hasSem = Number.isInteger(requestedSem) && requestedSem >= 1 && requestedSem <= 8;
 
     const subjectFilter = hasSem ? { semester: requestedSem } : {};
     const subjects = await Subject.find(subjectFilter).sort({ code: 1 });
     const subjectIds = subjects.map((s) => s._id);
 
-    const [totalStudents, assignments, submissions, attendanceDocs, marksDocs, announcements] =
+    const [totalStudents, totalClasses, batches, assignments, submissions, attendanceDocs, marksDocs, announcements] =
       await Promise.all([
         Student.countDocuments(hasSem ? { semester: requestedSem } : {}),
+        Batch.countDocuments(),
+        Batch.find().sort({ semester: 1, name: 1 }).limit(4),
         Assignment.find(hasSem ? { subject: { $in: subjectIds } } : {}).populate('subject', 'code name'),
         Submission.find(),
         Attendance.find(hasSem ? { subject: { $in: subjectIds } } : {})
@@ -93,12 +100,14 @@ export async function getProfessorAnalytics(req, res, next) {
 
     res.json({
       kpis: {
+        totalClasses,
         totalStudents,
         totalSubjects: subjects.length,
         activeAssignments: assignments.length,
         pendingSubmissions,
         todaysAttendancePct,
       },
+      myClasses: batches,
       recentAnnouncements: announcements,
       charts: {
         attendanceOverview,
@@ -118,18 +127,59 @@ export async function getStudentAnalytics(req, res, next) {
       return res.status(404).json({ error: 'Student profile not found.' });
     }
 
-    const [subjects, assignments, submissions, attendanceDocs, publishedMarks, announcements] =
+    const [subjects, assignments, submissions, attendanceDocs, publishedMarks, rawAnnouncements, rawMaterials, rawSyllabus, rawPyqs, rawProfessors] =
       await Promise.all([
-        Subject.find({ batch: student.batch }).sort({ code: 1 }),
+        Subject.find({ $or: [{ batch: student.batch }, { semester: student.semester }] }).sort({ code: 1 }),
         Assignment.find({ batch: student.batch }),
         Submission.find({ student: student._id }),
         Attendance.find({ batch: student.batch }),
         Mark.find({ student: student._id, published: true }).populate('subject', 'code name'),
         Announcement.find({ $or: [{ batch: student.batch }, { batch: null }] })
           .populate('subject', 'code name')
-          .sort({ pinned: -1, createdAt: -1 })
-          .limit(4),
+          .sort({ pinned: -1, createdAt: -1 }),
+        StudyMaterial.find().populate('subject', 'code name').sort({ createdAt: -1 }),
+        Syllabus.find().populate('subject', 'code name').sort({ createdAt: -1 }),
+        PreviousYearPaper.find().populate('subject', 'code name').sort({ year: -1, createdAt: -1 }),
+        Professor.find().populate('user', 'name email phone').populate('subjects', 'code name'),
       ]);
+
+    const announcements = rawAnnouncements
+      .filter((a) => {
+        if (a.department && a.department !== student.department) return false;
+        if (a.academicBatch && a.academicBatch !== student.academicBatch) return false;
+        if (a.semester && Number(a.semester) !== Number(student.semester)) return false;
+        return true;
+      })
+      .slice(0, 4);
+
+    const recentMaterials = rawMaterials
+      .filter((m) => {
+        const hasScopedMeta = Boolean(m.department || m.academicBatch || m.semester);
+        if (hasScopedMeta) {
+          if (m.department && m.department !== student.department) return false;
+          if (m.academicBatch && m.academicBatch !== student.academicBatch) return false;
+          if (m.semester && Number(m.semester) !== Number(student.semester)) return false;
+          return true;
+        }
+        return !student.batch || String(m.batch) === String(student.batch);
+      })
+      .slice(0, 4);
+
+    const relevantSyllabus = rawSyllabus
+      .filter((s) => (!s.department || s.department === student.department) && (!s.semester || Number(s.semester) === Number(student.semester)))
+      .slice(0, 3);
+
+    const relevantPyqs = rawPyqs
+      .filter((p) => (!p.department || p.department === student.department) && (!p.semester || Number(p.semester) === Number(student.semester)))
+      .slice(0, 3);
+
+    const associatedFaculty = rawProfessors
+      .filter(
+        (p) =>
+          (student.batch && p.batches?.some((b) => String(b) === String(student.batch))) ||
+          (student.department && p.department === student.department)
+      )
+      .slice(0, 4);
 
     const subjectAttendanceChart = subjects.map((sub) => {
       const subSessions = attendanceDocs.filter((a) => String(a.subject) === String(sub._id));
@@ -180,6 +230,10 @@ export async function getStudentAnalytics(req, res, next) {
         completedAssignments,
       },
       latestAnnouncements: announcements,
+      recentMaterials,
+      relevantSyllabus,
+      relevantPyqs,
+      associatedFaculty,
       charts: {
         subjectAttendanceChart,
         assignmentCompletionChart,

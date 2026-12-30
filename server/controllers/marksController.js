@@ -1,5 +1,6 @@
 import Mark from '../models/Mark.js';
 import Student from '../models/Student.js';
+import { requireProfessorBatchAccess } from '../utils/rbac.js';
 
 export async function getMarks(req, res, next) {
   try {
@@ -15,18 +16,30 @@ export async function getMarks(req, res, next) {
       return res.json(publishedMarks);
     }
 
-    const { batchId, subjectId, examType = 'Mid-Sem' } = req.query;
+    const { batchId, subjectId, examType = 'Mid-Sem', department, academicBatch, semester } = req.query;
+    if (batchId && !requireProfessorBatchAccess(res, req.professor, batchId)) return;
     if (!batchId || !subjectId) {
-      const all = await Mark.find()
+      const all = await Mark.find({ batch: { $in: req.professor?.batches || [] } })
         .populate('subject', 'name code')
         .populate('batch', 'name code')
         .populate({ path: 'student', populate: { path: 'user', select: 'name' } });
       return res.json(all);
     }
 
-    const students = await Student.find({ batch: batchId })
+    const stuFilter = { batch: batchId };
+    if (department) stuFilter.department = department;
+    if (academicBatch) stuFilter.academicBatch = academicBatch;
+    if (semester) stuFilter.semester = Number(semester);
+
+    let students = await Student.find(stuFilter)
       .populate('user', 'name email')
       .sort({ rollNo: 1 });
+
+    if (students.length === 0 && (department || academicBatch || semester)) {
+      students = await Student.find({ batch: batchId })
+        .populate('user', 'name email')
+        .sort({ rollNo: 1 });
+    }
 
     const existing = await Mark.find({ batch: batchId, subject: subjectId, examType });
     const markMap = new Map();
@@ -59,6 +72,7 @@ export async function saveMarksBulk(req, res, next) {
     if (!batchId || !subjectId || !Array.isArray(entries)) {
       return res.status(400).json({ error: 'batchId, subjectId, and entries are required.' });
     }
+    if (!requireProfessorBatchAccess(res, req.professor, batchId)) return;
 
     const max = Math.max(1, Number(maxMarks) || 30);
     const saved = [];
@@ -94,6 +108,7 @@ export async function togglePublishMarks(req, res, next) {
     if (!batchId || !subjectId) {
       return res.status(400).json({ error: 'batchId and subjectId are required.' });
     }
+    if (!requireProfessorBatchAccess(res, req.professor, batchId)) return;
 
     const result = await Mark.updateMany(
       { batch: batchId, subject: subjectId, examType },

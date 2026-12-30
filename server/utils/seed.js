@@ -14,6 +14,7 @@ import Announcement from '../models/Announcement.js';
 import Syllabus from '../models/Syllabus.js';
 import PreviousYearPaper from '../models/PreviousYearPaper.js';
 import { UPLOADS_DIR } from '../middleware/upload.js';
+import { ensureReferenceCollections } from './academicSync.js';
 
 function createSamplePdf(filename, titleText) {
   const fullPath = path.join(UPLOADS_DIR, filename);
@@ -44,7 +45,10 @@ startxref
 
 export async function seedDatabaseIfEmpty() {
   const userCount = await User.countDocuments();
-  if (userCount > 0) return;
+  if (userCount > 0) {
+    await ensureReferenceCollections();
+    return;
+  }
 
   console.log('Seeding initial MongoDB collections for Smart Academic Management System...');
 
@@ -67,7 +71,7 @@ export async function seedDatabaseIfEmpty() {
   // Professors
   const profUser1 = await User.create({
     name: 'Dr. Elena Vance',
-    email: 'prof@college.edu',
+    email: 'prof@gmail.com',
     password: 'password123',
     role: 'professor',
     phone: '+91-9876543210',
@@ -147,7 +151,7 @@ export async function seedDatabaseIfEmpty() {
 
   // Students
   const studentSeeds = [
-    { name: 'Anish Kumar', email: 'student@college.edu', rollNo: 'CS2401', regNo: '23105129001', phone: '+91-9123456780', batch: batchA._id, semester: 5 },
+    { name: 'Anish Kumar', email: 'student@gmail.com', rollNo: 'CS2401', regNo: '23105129001', phone: '+91-9123456780', batch: batchA._id, semester: 5 },
     { name: 'Maya Patel', email: 'maya@college.edu', rollNo: 'CS2402', regNo: '23105129002', phone: '+91-9123456781', batch: batchA._id, semester: 5 },
     { name: 'Rohan Verma', email: 'rohan@college.edu', rollNo: 'CS2403', regNo: '23105129003', phone: '+91-9123456782', batch: batchA._id, semester: 5 },
     { name: 'Priya Singh', email: 'priya@college.edu', rollNo: 'CS2404', regNo: '23105129004', phone: '+91-9123456783', batch: batchA._id, semester: 5 },
@@ -368,5 +372,6 @@ export async function seedDatabaseIfEmpty() {
     },
   ]);
 
-  console.log('Seeded MongoDB successfully! Demo credentials: prof@college.edu / password123, student@college.edu / password123');
+  await ensureReferenceCollections();
+  console.log('Seeded MongoDB successfully! Demo credentials: prof@gmail.com / password123, student@gmail.com / password123');
 }

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { GraduationCap, ArrowRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../hooks/useAuth';
+import { getStudentSessions } from '../../utils/helpers';
 import Button from '../../components/Button';
 import PasswordInput from '../../components/PasswordInput';
 
@@ -26,17 +27,19 @@ export default function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
 
+  const sessions = getStudentSessions();
   const [form, setForm] = useState({
     name: '',
     email: '',
     password: '',
     role: 'student',
-    department: BTECH_BRANCHES[0],
+    department: '',
     phone: '',
+    session: '',
     rollNo: '',
     registrationNo: '',
     employeeId: '',
-    designation: 'Assistant Professor',
+    designation: '',
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -66,7 +69,7 @@ export default function Register() {
     try {
       const user = await register(form);
       toast.success(`Registered successfully! Welcome, ${user.name}`);
-      navigate(user.role === 'professor' ? '/professor/select-class' : '/student/dashboard');
+      navigate(user.role === 'professor' ? '/professor/dashboard' : '/student/select-class');
     } catch (err) {
       setError(err.message || 'Registration failed');
     } finally {
@@ -85,7 +88,7 @@ export default function Register() {
           <p className="text-sm text-slate-500">Register as a Professor or Student to access your portal.</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="card p-6 space-y-4">
+        <form onSubmit={handleSubmit} autoComplete="off" className="card p-6 space-y-4">
           <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
             {['student', 'professor'].map((r) => (
               <button
@@ -122,7 +125,7 @@ export default function Register() {
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
                 className="input-field"
-                placeholder="name@college.edu"
+                placeholder="name@gmail.com"
                 required
               />
             </div>
@@ -132,6 +135,7 @@ export default function Register() {
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
                 placeholder="Min 6 characters"
+                autoComplete="new-password"
                 required
               />
             </div>
@@ -151,24 +155,40 @@ export default function Register() {
                 <p className="text-[11px] text-amber-600 mt-1">{form.phone.length}/10 digits entered</p>
               )}
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Branch</label>
-              <select
-                value={form.department}
-                onChange={(e) => setForm({ ...form, department: e.target.value })}
-                className="input-field"
-                required
-              >
-                {BTECH_BRANCHES.map((branch) => (
-                  <option key={branch} value={branch}>
-                    {branch}
-                  </option>
-                ))}
-              </select>
-            </div>
-
             {form.role === 'student' ? (
               <>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Branch</label>
+                  <select
+                    value={form.department}
+                    onChange={(e) => setForm({ ...form, department: e.target.value })}
+                    className="input-field"
+                    required
+                  >
+                    <option value="">Select Branch</option>
+                    {BTECH_BRANCHES.map((branch) => (
+                      <option key={branch} value={branch}>
+                        {branch}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Session</label>
+                  <select
+                    value={form.session}
+                    onChange={(e) => setForm({ ...form, session: e.target.value })}
+                    className="input-field"
+                    required
+                  >
+                    <option value="">Select Session</option>
+                    {sessions.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Roll Number</label>
                   <input
@@ -205,12 +225,19 @@ export default function Register() {
             ) : (
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Designation</label>
-                <input
-                  type="text"
+                <select
                   value={form.designation}
                   onChange={(e) => setForm({ ...form, designation: e.target.value })}
                   className="input-field"
-                />
+                  required
+                >
+                  <option value="">Select Designation</option>
+                  {['Assistant Professor', 'Associate Professor', 'Professor', 'HOD', 'Lecturer'].map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
               </div>
             )}
           </div>

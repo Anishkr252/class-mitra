@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 
@@ -12,12 +14,28 @@ export async function connectDatabase() {
       console.log(`MongoDB connected: ${uri}`);
       return;
     } catch (err) {
-      console.warn(`Local/Atlas MongoDB unavailable (${err.message}). Starting in-memory MongoDB...`);
+      console.warn(`Local/Atlas MongoDB unavailable (${err.message}). Starting persistent local MongoDB...`);
     }
   }
 
-  memoryServer = await MongoMemoryServer.create();
+  const dbPath = path.resolve('server/.data/mongodb');
+  fs.mkdirSync(dbPath, { recursive: true });
+
+  memoryServer = await MongoMemoryServer.create({
+    instance: {
+      dbPath,
+      storageEngine: 'wiredTiger',
+    },
+  });
   const memUri = memoryServer.getUri();
   await mongoose.connect(memUri);
-  console.log('MongoDB (in-memory Mongoose instance) connected');
+  console.log(`MongoDB (persistent local storage at ${dbPath}) connected`);
+}
+
+export async function closeDatabase() {
+  await mongoose.disconnect();
+  if (memoryServer) {
+    await memoryServer.stop();
+    memoryServer = null;
+  }
 }

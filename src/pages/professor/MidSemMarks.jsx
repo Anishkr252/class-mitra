@@ -3,17 +3,25 @@ import { Save, Send, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
+import { ACADEMIC_CONFIG } from '../../utils/helpers';
 import PageHeader from '../../components/PageHeader';
 import Button from '../../components/Button';
 import Badge from '../../components/Badge';
 import LoadingSpinner from '../../components/LoadingSpinner';
 
 export default function MidSemMarks() {
-  const { user, profile } = useAuth();
-  const activeSem = profile?.teachingSemester;
+  const { profile } = useAuth();
+  const activeSem = profile?.hasSelectedClass ? profile?.teachingSemester : null;
+
+  const branches = ACADEMIC_CONFIG.branches;
+  const academicBatches = ACADEMIC_CONFIG.getBatches();
+  const semesters = ACADEMIC_CONFIG.semesters;
 
   const [batches, setBatches] = useState([]);
   const [subjects, setSubjects] = useState([]);
+  const [branch, setBranch] = useState('');
+  const [academicBatch, setAcademicBatch] = useState('');
+  const [semester, setSemester] = useState('');
   const [batchId, setBatchId] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [maxMarks, setMaxMarks] = useState(30);
@@ -40,7 +48,11 @@ export default function MidSemMarks() {
     if (!batchId || !subjectId) return;
     setLoading(true);
     try {
-      const data = await api.getMarks(batchId, subjectId);
+      const data = await api.getMarks(batchId, subjectId, {
+        department: branch,
+        academicBatch,
+        semester,
+      });
       setRows(data);
       if (data.length && data[0].maxMarks) setMaxMarks(data[0].maxMarks);
     } catch (err) {
@@ -48,7 +60,7 @@ export default function MidSemMarks() {
     } finally {
       setLoading(false);
     }
-  }, [batchId, subjectId]);
+  }, [batchId, subjectId, branch, academicBatch, semester]);
 
   useEffect(() => {
     loadMarks();
@@ -114,11 +126,38 @@ export default function MidSemMarks() {
         }
       />
 
-      <div className="card p-4 grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+      <div className="card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+        <div>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Branch</label>
+          <select value={branch} onChange={(e) => setBranch(e.target.value)} className="input-field">
+            <option value="">All Branches</option>
+            {branches.map((b) => (
+              <option key={b} value={b}>{b}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Batch</label>
+          <select value={academicBatch} onChange={(e) => setAcademicBatch(e.target.value)} className="input-field">
+            <option value="">All Batches</option>
+            {academicBatches.map((b) => (
+              <option key={b} value={b}>{b}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Semester</label>
+          <select value={semester} onChange={(e) => setSemester(e.target.value)} className="input-field">
+            <option value="">All Semesters</option>
+            {semesters.map((s) => (
+              <option key={s} value={s}>Semester {s}</option>
+            ))}
+          </select>
+        </div>
         <div>
           <label className="block text-xs font-semibold text-slate-500 mb-1">Subject</label>
           <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="input-field">
-            {subjects.map((s) => (
+            {(semester ? subjects.filter((s) => s.semester === Number(semester)) : subjects).map((s) => (
               <option key={s._id} value={s._id}>{s.code} — {s.name}</option>
             ))}
           </select>

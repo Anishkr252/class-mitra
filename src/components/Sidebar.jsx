@@ -13,6 +13,8 @@ import {
   ChevronLeft,
   ChevronRight,
   UserCircle,
+  Layers,
+  Users,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
@@ -20,9 +22,11 @@ import { cn, getInitials } from '../utils/helpers';
 
 const PROFESSOR_NAV = [
   { label: 'Dashboard', to: '/professor/dashboard', icon: LayoutDashboard },
+  { label: 'My Classes', to: '/professor/classes', icon: Layers },
+  { label: 'Manage Students', to: '/professor/students', icon: Users },
+  { label: 'Attendance', to: '/professor/attendance', icon: CalendarCheck },
   { label: 'Classroom Materials', to: '/professor/materials', icon: BookOpen },
   { label: 'Assignments', to: '/professor/assignments', icon: ClipboardList },
-  { label: 'Attendance', to: '/professor/attendance', icon: CalendarCheck },
   { label: 'Mid-Sem Marks', to: '/professor/marks', icon: Award },
   { label: 'Announcements', to: '/professor/announcements', icon: Megaphone },
   { label: 'Syllabus & PYQs', to: '/professor/resources', icon: FileText },
@@ -31,13 +35,14 @@ const PROFESSOR_NAV = [
 
 const STUDENT_NAV = [
   { label: 'Dashboard', to: '/student/dashboard', icon: LayoutDashboard },
+  { label: 'My Profile', to: '/student/profile', icon: UserCircle },
   { label: 'Study Materials', to: '/student/materials', icon: BookOpen },
-  { label: 'Assignment Tracker', to: '/student/assignments', icon: ClipboardList },
-  { label: 'Attendance & Marks', to: '/student/attendance-marks', icon: CalendarCheck },
+  { label: 'Assignments', to: '/student/assignments', icon: ClipboardList },
+  { label: 'Attendance', to: '/student/attendance', icon: CalendarCheck },
+  { label: 'Mid-Sem Marks', to: '/student/marks', icon: Award },
   { label: 'Announcements', to: '/student/announcements', icon: Megaphone },
-  { label: 'Faculty Contact', to: '/student/faculty', icon: Phone },
   { label: 'Syllabus & PYQs', to: '/student/resources', icon: FileText },
-  { label: 'Profile', to: '/student/profile', icon: UserCircle },
+  { label: 'Faculty Contact', to: '/student/faculty', icon: Phone },
 ];
 
 export default function Sidebar({ collapsed, onToggleCollapse, onNavigate }) {

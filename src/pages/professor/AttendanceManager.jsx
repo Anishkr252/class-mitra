@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Save, Download, CheckCircle2, XCircle } from 'lucide-react';
+import { Save, Download, CheckCircle2, XCircle, Calendar } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '../../services/api';
-import { useAuth } from '../../hooks/useAuth';
+import { ACADEMIC_CONFIG } from '../../utils/helpers';
 import PageHeader from '../../components/PageHeader';
 import Button from '../../components/Button';
 import Badge from '../../components/Badge';
@@ -10,11 +10,15 @@ import DataTable from '../../components/DataTable';
 import LoadingSpinner from '../../components/LoadingSpinner';
 
 export default function AttendanceManager() {
-  const { user, profile } = useAuth();
-  const activeSem = profile?.teachingSemester;
+  const branches = ACADEMIC_CONFIG.branches;
+  const academicBatches = ACADEMIC_CONFIG.getBatches();
+  const semesters = ACADEMIC_CONFIG.semesters;
 
   const [batches, setBatches] = useState([]);
   const [subjects, setSubjects] = useState([]);
+  const [branch, setBranch] = useState('');
+  const [academicBatch, setAcademicBatch] = useState('');
+  const [semester, setSemester] = useState('');
   const [batchId, setBatchId] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
@@ -22,41 +26,52 @@ export default function AttendanceManager() {
   const [roster, setRoster] = useState([]);
   const [sessionExists, setSessionExists] = useState(false);
   const [report, setReport] = useState([]);
+  const [previousSessions, setPreviousSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     Promise.all([api.getBatches(), api.getSubjects()])
       .then(([bats, subs]) => {
-        const filteredSubs = activeSem ? subs.filter((s) => s.semester === activeSem) : subs;
-        const semBats = activeSem ? bats.filter((b) => b.semester === activeSem) : bats;
-        const effectiveBats = semBats.length > 0 ? semBats : bats;
-        setBatches(effectiveBats);
-        setSubjects(filteredSubs);
-        setBatchId(effectiveBats[0]?._id || '');
-        setSubjectId(filteredSubs[0]?._id || '');
-        if (!filteredSubs.length) setLoading(false);
+        setBatches(bats);
+        setSubjects(subs);
+        if (bats.length) setBatchId(bats[0]._id);
+        if (subs.length) setSubjectId(subs[0]._id);
+        if (!subs.length) setLoading(false);
       })
       .catch(() => setLoading(false));
-  }, [activeSem]);
+  }, []);
+
+  const filteredSubjects = semester ? subjects.filter((s) => s.semester === Number(semester)) : subjects;
+
+  useEffect(() => {
+    if (filteredSubjects.length && !filteredSubjects.some((s) => s._id === subjectId)) {
+      setSubjectId(filteredSubjects[0]._id);
+    }
+  }, [semester, subjects, filteredSubjects, subjectId]);
 
   const loadSessionAndReport = useCallback(async () => {
     if (!batchId || !subjectId || !date) return;
     setLoading(true);
     try {
       const [ses, rep] = await Promise.all([
-        api.getAttendanceSession(batchId, subjectId, date),
+        api.getAttendanceSession(batchId, subjectId, date, {
+          department: branch,
+          academicBatch,
+          semester,
+        }),
         api.getAttendanceSummary({ batchId, subjectId }),
       ]);
       setRoster(ses.roster || []);
       setSessionExists(ses.exists);
       setReport(rep.studentReport || []);
+      setPreviousSessions(rep.sessions || []);
     } catch (err) {
       toast.error(err.message || 'Failed to load attendance session');
     } finally {
       setLoading(false);
     }
-  }, [batchId, subjectId, date]);
+  }, [batchId, subjectId, date, branch, academicBatch, semester]);
 
   useEffect(() => {
     loadSessionAndReport();
@@ -66,10 +81,22 @@ export default function AttendanceManager() {
     setRoster((prev) => prev.map((r) => (r.studentId === studentId ? { ...r, status } : r)));
   };
 
+  const markAll = (status) => {
+    setRoster((prev) => prev.map((r) => ({ ...r, status })));
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
-      await api.saveAttendance({ batchId, subjectId, date, records: roster });
+      await api.saveAttendance({
+        batchId,
+        subjectId,
+        date,
+        department: branch,
+        academicBatch,
+        semester: semester ? Number(semester) : undefined,
+        records: roster,
+      });
       toast.success(sessionExists ? 'Attendance updated' : 'Attendance saved');
       loadSessionAndReport();
     } catch (err) {
@@ -83,8 +110,8 @@ export default function AttendanceManager() {
     { key: 'rollNo', label: 'Roll No', render: (r) => <span className="font-mono text-xs font-bold">{r.rollNo}</span> },
     { key: 'name', label: 'Student Name', render: (r) => <span className="font-semibold">{r.name}</span> },
     { key: 'totalClasses', label: 'Total Classes' },
-    { key: 'attendedClasses', label: 'Attended' },
-    { key: 'absentClasses', label: 'Absent' },
+    { key: 'attendedClasses', label: 'Present Classes' },
+    { key: 'absentClasses', label: 'Absent Classes' },
     {
       key: 'percentage',
       label: 'Attendance %',
@@ -101,7 +128,7 @@ export default function AttendanceManager() {
       <PageHeader
         breadcrumb="Attendance Management"
         title="Mark & Export Attendance"
-        subtitle="Select batch, subject, and date to mark Present/Absent or export subject-wise attendance CSV."
+        subtitle="Select branch, batch, semester, subject, and date to mark Present/Absent or export attendance CSV."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" icon={Download} onClick={() => api.exportAttendanceCsv(batchId, subjectId)}>
@@ -114,11 +141,38 @@ export default function AttendanceManager() {
         }
       />
 
-      <div className="card p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Branch</label>
+          <select value={branch} onChange={(e) => setBranch(e.target.value)} className="input-field">
+            <option value="">All Branches</option>
+            {branches.map((b) => (
+              <option key={b} value={b}>{b}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Batch</label>
+          <select value={academicBatch} onChange={(e) => setAcademicBatch(e.target.value)} className="input-field">
+            <option value="">All Batches</option>
+            {academicBatches.map((b) => (
+              <option key={b} value={b}>{b}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Semester</label>
+          <select value={semester} onChange={(e) => setSemester(e.target.value)} className="input-field">
+            <option value="">All Semesters</option>
+            {semesters.map((s) => (
+              <option key={s} value={s}>Semester {s}</option>
+            ))}
+          </select>
+        </div>
         <div>
           <label className="block text-xs font-semibold text-slate-500 mb-1">Subject</label>
           <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="input-field">
-            {subjects.map((s) => (
+            {filteredSubjects.map((s) => (
               <option key={s._id} value={s._id}>{s.code} — {s.name}</option>
             ))}
           </select>
@@ -134,18 +188,38 @@ export default function AttendanceManager() {
       ) : (
         <>
           <div className="card overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                Student Roster ({roster.length} students)
-              </h2>
-              {sessionExists && <Badge tone="indigo">Editing Saved Record</Badge>}
+            <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Student Roster ({roster.length} students)
+                </h2>
+                {sessionExists && <Badge tone="indigo">Editing Saved Record</Badge>}
+              </div>
+              {roster.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => markAll('Present')}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100"
+                  >
+                    Mark All Present
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => markAll('Absent')}
+                    className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-bold hover:bg-rose-100"
+                  >
+                    Mark All Absent
+                  </button>
+                </div>
+              )}
             </div>
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {roster.map((stu) => (
                 <div key={stu.studentId} className="px-5 py-3 flex items-center justify-between gap-4">
                   <div>
                     <p className="text-sm font-semibold text-slate-900 dark:text-white">{stu.name}</p>
-                    <p className="text-xs font-mono text-slate-500">{stu.rollNo}</p>
+                    <p className="text-xs font-mono text-slate-500">Roll No: {stu.rollNo}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -176,9 +250,33 @@ export default function AttendanceManager() {
             </div>
           </div>
 
+          {previousSessions.length > 0 && (
+            <div className="card p-5 space-y-3">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-indigo-600" /> Previous Attendance Records (Click to Edit)
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                {previousSessions.slice(0, 12).map((ses) => (
+                  <button
+                    key={ses._id}
+                    type="button"
+                    onClick={() => setDate(ses.date)}
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                      ses.date === date
+                        ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                        : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-300'
+                    }`}
+                  >
+                    {ses.date} ({ses.subject?.code})
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="space-y-3">
             <h2 className="text-base font-bold text-slate-900 dark:text-white">Subject-Wise Attendance Summary</h2>
-            <DataTable columns={reportColumns} data={report} />
+            <DataTable columns={reportColumns} rows={report} rowKey={(r) => r.studentId} />
           </div>
         </>
       )}

@@ -16,6 +16,7 @@ const professorSchema = new mongoose.Schema(
     office: { type: String, default: 'Block A, Room 204' },
     teachingSemester: { type: Number, default: 1, min: 1, max: 8 },
     academicBatch: { type: String, default: getDefaultAcademicBatch, trim: true },
+    hasSelectedClass: { type: Boolean, default: false },
     subjects: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Subject' }],
     batches: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Batch' }],
   },
